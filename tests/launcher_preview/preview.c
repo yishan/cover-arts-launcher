@@ -67,6 +67,24 @@ static void assert_text_bounds(const char *expected, int y1, int y2)
     assert(area.y2 == y2);
 }
 
+static void assert_top_bar_text_fits(const char *expected)
+{
+    lv_obj_t *label = find_visible_text(lv_screen_active(), expected);
+    lv_area_t area;
+
+    assert(label != NULL);
+    int height = lv_obj_get_content_height(label);
+    int line_height =
+        lv_font_get_line_height(lv_obj_get_style_text_font(label, LV_PART_MAIN));
+    if (height < line_height) {
+        fprintf(stderr, "top bar label \"%s\": %d px tall, needs %d px\n",
+                expected, height, line_height);
+    }
+    assert(height >= line_height);
+    lv_obj_get_coords(label, &area);
+    assert(area.y1 >= 0 && area.y2 < 32);
+}
+
 static void flush(lv_display_t *display, const lv_area_t *area, uint8_t *data)
 {
     uint16_t *pixels = (uint16_t *)data;
@@ -255,6 +273,8 @@ int main(int argc, char **argv)
         assert(has_visible_text(lv_screen_active(), "点球决胜"));
         assert(!has_visible_text(lv_screen_active(), "准备就绪"));
         assert(!has_visible_text(lv_screen_active(), "版本："));
+        assert_top_bar_text_fits("玩法库");
+        assert_top_bar_text_fits("76%");
         assert_text_bounds("位置 1 / 3", 260, 283);
         assert_text_bounds("上下切换", 288, 311);
         launcher_model_handle(&model, LAUNCHER_INPUT_DOWN);
