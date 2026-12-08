@@ -233,11 +233,11 @@ bool launcher_ui_create(void)
     lv_obj_set_style_bg_color(s_screen, lv_color_hex(COLOR_BACKGROUND), 0);
     lv_obj_set_style_bg_opa(s_screen, LV_OPA_COVER, 0);
 
-    lv_obj_t *header = create_label(s_screen, 12, 8, 156, 20,
+    lv_obj_t *header = create_label(s_screen, 12, 1, 156, LV_SIZE_CONTENT,
                                     &launcher_font_16_gb2312, COLOR_TEXT,
                                     LV_TEXT_ALIGN_LEFT);
     lv_label_set_text(header, "玩法库");
-    s_battery = create_label(s_screen, 172, 8, 56, 20,
+    s_battery = create_label(s_screen, 172, 1, 56, LV_SIZE_CONTENT,
                              &launcher_font_16_gb2312, COLOR_MUTED,
                              LV_TEXT_ALIGN_RIGHT);
 
