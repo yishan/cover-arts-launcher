@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host tests for documentation exemptions and community-document navigation."""
+"""Host tests for repository documentation and skill distribution."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from zipfile import ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -335,6 +336,24 @@ class CommunityDocumentLinksTest(unittest.TestCase):
         ):
             self.assertEqual(CHECKS.main(), 1)
         self.assertIn("language switch must use a Markdown link", output.getvalue())
+
+
+class SkillDistributionTest(unittest.TestCase):
+    def test_public_bundle_includes_boot_control_audit(self) -> None:
+        name = "ai-passport-cover-arts-launcher"
+        source = ROOT / "skills" / name
+        public = ROOT / "tools" / "install-slot" / "skills"
+        audit = "scripts/audit_boot_control.py"
+
+        with ZipFile(public / f"{name}.zip") as archive:
+            for filename in ("SKILL.md", "SKILL.zh_CN.md", audit):
+                with self.subTest(filename=filename):
+                    if filename.startswith("SKILL"):
+                        self.assertIn(audit, (source / filename).read_text(encoding="utf-8"))
+                    self.assertIn(f"{name}/{filename}", archive.namelist())
+                    expected = (source / filename).read_bytes()
+                    self.assertEqual((public / name / filename).read_bytes(), expected)
+                    self.assertEqual(archive.read(f"{name}/{filename}"), expected)
 
 
 if __name__ == "__main__":
