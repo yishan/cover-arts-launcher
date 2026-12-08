@@ -8,6 +8,7 @@ import { managerApiUrl, normalizeOfficialPlay } from "./play-source.js";
 import { PLAY_CATEGORIES, normalizeOfficialCatalog } from "./play-catalog.js";
 import { inspectLauncherTitle, requireLauncherTitle } from "./title-font.js";
 import {
+  DynamicSpaceError,
   appendDynamicSlot,
   dynamicPartitionEntries,
   removeDynamicSlot,
@@ -1198,6 +1199,7 @@ async function installPlay() {
   refreshActions();
   hidePlayCompletion();
   let plan;
+  let flashWriteStarted = false;
   let tableCommitStarted = false;
   let tableWritten = false;
   try {
@@ -1214,6 +1216,7 @@ async function installPlay() {
     plan = appendDynamicSlot(state.slots, state.preparedPlay.app.length, state.library.layout);
     const slot = plan.slot;
     setResult("#play-result", `正在分配位置 ${slot.slotId + 1}：${formatBytes(slot.size)}…`);
+    flashWriteStarted = true;
     await installPhase("擦除新玩法区域", () => eraseRegion(slot.offset, slot.size));
     await installPhase("擦除读回检查", async () => {
       for (const sample of makeEraseVerificationSamples({ address: slot.offset, size: slot.size }, 32)) {
@@ -1254,12 +1257,18 @@ async function installPlay() {
     state.pendingPlay = null;
     log(`位置 ${slot.slotId + 1} 已安装并重新扫描确认；保持连接等待下一项操作。`);
   } catch (error) {
-    const recovery = tableWritten
-      ? "玩法目录已写入，但安装后确认被中断。请重新连接设备并扫描：若新玩法已出现在列表中，安装已经完成；只有无法识别动态玩法库时才使用完整系统安装恢复。"
-      : tableCommitStarted
-        ? "玩法目录写入被中断，完整性无法确认。请重新连接设备；若无法识别动态玩法库，请使用完整系统安装恢复。"
-        : "旧玩法目录保持不变，未完成数据不可启动；可重新连接后重试。";
-    setResult("#play-result", `玩法安装不完整：${error.message}。${recovery}`, "error");
+    const reason = /[。.]$/.test(error.message) ? error.message : `${error.message}。`;
+    if (!flashWriteStarted) {
+      const retry = error instanceof DynamicSpaceError ? "，可删除不再使用的玩法后重试" : "";
+      setResult("#play-result", `未安装玩法：${reason}设备未写入任何数据${retry}。`, "error");
+    } else {
+      const recovery = tableWritten
+        ? "玩法目录已写入，但安装后确认被中断。请重新连接设备并扫描：若新玩法已出现在列表中，安装已经完成；只有无法识别动态玩法库时才使用完整系统安装恢复。"
+        : tableCommitStarted
+          ? "玩法目录写入被中断，完整性无法确认。请重新连接设备；若无法识别动态玩法库，请使用完整系统安装恢复。"
+          : "旧玩法目录保持不变，未完成数据不可启动；可重新连接后重试。";
+      setResult("#play-result", `玩法安装不完整：${reason}${recovery}`, "error");
+    }
     log(`玩法安装失败：${error.message}`);
     await discardFailedReadSession(error);
   }

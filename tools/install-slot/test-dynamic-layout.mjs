@@ -133,8 +133,19 @@ test("one play may consume the complete arena and then installation stops", () =
   const layout = planDynamicLibrary([maximumImage]);
   assert.equal(layout.remainingBytes, 0);
   assert.equal(largestDynamicImage(layout.slots), 0);
-  assert.throws(() => appendDynamicSlot(layout.slots, 1), /0x0 contiguous bytes/);
-  assert.throws(() => planDynamicLibrary([maximumImage + 1]), /0x670000 contiguous bytes/);
+  assert.throws(() => appendDynamicSlot(layout.slots, 1), {
+    name: "DynamicSpaceError", requiredBytes: 0x20000, largestFreeBytes: 0, freeBytes: 0,
+  });
+  assert.throws(() => planDynamicLibrary([maximumImage + 1]), {
+    name: "DynamicSpaceError", requiredBytes: 0x680000, largestFreeBytes: 0x670000,
+  });
+});
+
+test("insufficient space is reported in MiB without hexadecimal byte counts", () => {
+  const installed = planDynamicLibrary([0x100000]);
+  assert.throws(() => appendDynamicSlot(installed.slots, 0x5ff200), {
+    message: "空间不足，该玩法需要 6.06 MiB 连续空间，设备当前最多可用 5.38 MiB。",
+  });
 });
 
 test("the standard OTA subtype range caps the library at 16 plays", () => {
@@ -207,5 +218,9 @@ test("fragmented free space reports the largest contiguous allocation", () => {
   const removed = removeDynamicSlot(layout.slots, 1);
   const state = validateDynamicSlots(removed.slots);
   assert.ok(state.remainingBytes > state.largestFreeRange.size);
-  assert.throws(() => appendDynamicSlot(removed.slots, 0x200000), /contiguous bytes/);
+  assert.throws(() => appendDynamicSlot(removed.slots, 0x200000), {
+    name: "DynamicSpaceError",
+    message: "空间不足，该玩法需要 2.06 MiB 连续空间，设备当前最多可用 1.75 MiB" +
+      "（共空闲 3.31 MiB，但不连续）。",
+  });
 });
