@@ -6,6 +6,18 @@
 
 ## Unreleased
 
+## v1.7.0 — 2026-12-08
+
+- Restore the running play after automatic sleep; a restart or power cycle still
+  returns to the Launcher. Prevent clipping in the Launcher top bar.
+- Browse the official Play Manager catalog by title or category and defer
+  firmware downloads until needed for installation.
+- Adapt official titles to supported glyphs and default local titles to the
+  filename. Clarify official URL, missing-partition, and capacity warnings.
+- Keep full App readback verification at 115200 baud by default, with optional
+  230400-baud readback in high-speed mode.
+- Synchronize the creator compatibility skill with its AI Passport distribution.
+
 ## v1.6.0 — 2026-10-08
 
 - Reduced Factory reservation by 512 KiB; compact-layout play storage is
