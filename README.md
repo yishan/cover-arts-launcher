@@ -9,8 +9,8 @@ Browse the plays actually installed on the device, launch the selected play, and
 return to the library after a restart or power cycle.
 
 This repository contains the launcher firmware, browser-side management tools,
-host tests, build tooling, and the optional creator integration skill. The
-current public release is **v1.6.0**.
+host tests, build tooling, and the optional creator integration skill. This
+checkout targets **v1.7.0**.
 
 ## What it does
 
@@ -33,25 +33,26 @@ current public release is **v1.6.0**.
 - Optionally lets an adapted play return from its existing cover page by holding
   `Up`; the shortcut is intentionally not reserved during gameplay.
 
-## Install v1.6.0
+## Install v1.7.0
 
 The recommended path is the hosted [Play Manager](https://calm.yishan.app/).
 Use desktop Chrome or Edge, connect the AI Passport with a data-capable USB
 cable, and select the complete Launcher installation flow.
 
 Download these files from the
-[v1.6.0 release](https://github.com/yishan/cover-arts-launcher/releases/tag/v1.6.0):
+[v1.7.0 release](https://github.com/yishan/cover-arts-launcher/releases/tag/v1.7.0)
+once it is published:
 
-- `FoloToy-AI-Passport-Cover-Arts-Launcher-v1.6.0-full.bin` — complete 8 MiB
+- `FoloToy-AI-Passport-Cover-Arts-Launcher-v1.7.0-full.bin` — complete 8 MiB
   image for writing at address `0x0`.
-- `FoloToy-AI-Passport-Cover-Arts-Launcher-v1.6.0-full.bin.zip` — compressed copy
+- `FoloToy-AI-Passport-Cover-Arts-Launcher-v1.7.0-full.bin.zip` — compressed copy
   of the same image; unzip it before selecting it in the manager.
 - `SHA256SUMS.txt` — published integrity values.
 - `THIRD_PARTY_NOTICES.md` — source and license acknowledgements.
 
-v1.6.0 provides 6.9375 MiB of play storage, 512 KiB more than v1.5.0.
-Adopting this compact layout requires complete initialization and clears installed
-plays and covers. A raw full-image write can also reset stored settings. Prepare
+v1.7.0 keeps the v1.6.0 compact layout and its 6.9375 MiB play area.
+Complete initialization clears installed plays and covers, even when upgrading
+from v1.6.0. A raw full-image write can also reset stored settings. Prepare
 to reinstall plays, save needed data, and read the
 [installation guide](docs/installation.md) before proceeding.
 
@@ -61,7 +62,7 @@ to reinstall plays, save needed data, and read the
 2. Search the official catalog by play title, browse by category and select a
    card, or use an official Play URL or a local compatible `.bin` file.
 3. Review the detected title, version, source ID, firmware hash, and cover.
-4. Install one or more plays. v1.6.0 appends them in logical order and first
+4. Install one or more plays. The manager appends them in logical order and first
    reuses the smallest released range that fits.
 5. Finish the session to restart the device once, then confirm the new cover and
    launch behavior on the device.
