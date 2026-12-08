@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { withFlashReadBaud } from "./serial-transport.js";
 
 const root = new URL("./", import.meta.url);
@@ -79,6 +80,55 @@ test("selected official titles are adapted to the device font before prefill", (
   assert.match(app, /\$\("#play-title"\)\.value = play\.deviceTitle;\s*\n\s*updateTitleCheck\(\);/);
   assert.match(app, /describeTitleChanges\(play\.deviceTitleChanges\)/);
   assert.match(app, /替换为「空格」|已移除/);
+});
+
+test("local play titles default to the filename after switching source or starting another install", async () => {
+  const fields = new Map();
+  const $ = (selector) => {
+    if (!fields.has(selector)) fields.set(selector, { value: "", focus() {} });
+    return fields.get(selector);
+  };
+  const state = { transport: {} };
+  const noop = () => {};
+  const { selectSource, prepareAnotherPlay, prepareLocalFile } = runInNewContext(
+    ["selectSource", "prepareAnotherPlay", "prepareLocalFile"]
+      .map((name) => app.match(new RegExp(`(?:async )?function ${name}\\([^\\n]*\\) \\{[\\s\\S]*?\\n\\}`))[0])
+      .join("\n") + "\n({ selectSource, prepareAnotherPlay, prepareLocalFile });",
+    {
+      $, state,
+      document: { querySelectorAll: () => [] },
+      window: { scrollTo: noop },
+      setCompatibilityNotice: noop, clearCoverPreview: noop, updateTitleCheck: noop,
+      refreshActions: noop, refreshContinuousSession: noop, hidePlayCompletion: noop,
+      setResult: noop, scrollBehavior: noop, loadPreferredCover: noop,
+      preparePlay(_bytes, metadata) { $("#play-title").value = metadata.title; },
+    },
+  );
+  const title = $("#play-title");
+  const chooseFile = async (name) => {
+    $("#play-file").files = [{ name, arrayBuffer: async () => new ArrayBuffer(1) }];
+    await prepareLocalFile();
+  };
+
+  selectSource("local", false);
+  const localPlaceholder = title.placeholder;
+  await chooseFile("Moon Quest.BIN");
+  assert.equal(title.value, "Moon Quest");
+  assert.ok(localPlaceholder);
+
+  await prepareAnotherPlay();
+  assert.equal(title.placeholder, localPlaceholder);
+  await chooseFile("Star Quest.bin");
+  assert.equal(title.value, "Star Quest");
+
+  await prepareAnotherPlay();
+  title.value = "Custom Title";
+  await chooseFile("Ignored.bin");
+  assert.equal(title.value, "Custom Title");
+
+  selectSource("play", false);
+  assert.equal(title.value, "");
+  assert.equal(title.placeholder, "");
 });
 
 test("system installation begins with the official Launcher discovery step", () => {
