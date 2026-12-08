@@ -136,6 +136,26 @@ export function validateDynamicSlots(slots, layout = DYNAMIC_LEGACY_LAYOUT) {
   return dynamicLayoutState(slots, layout);
 }
 
+const MIB = 0x100000;
+
+function formatMiB(bytes) {
+  return `${(bytes / MIB).toFixed(2)} MiB`;
+}
+
+export class DynamicSpaceError extends Error {
+  constructor({ requiredBytes, largestFreeBytes, freeBytes }) {
+    const fragmented = freeBytes > largestFreeBytes
+      ? `（共空闲 ${formatMiB(freeBytes)}，但不连续）`
+      : "";
+    super(`空间不足，该玩法需要 ${formatMiB(requiredBytes)} 连续空间，` +
+      `设备当前最多可用 ${formatMiB(largestFreeBytes)}${fragmented}。`);
+    this.name = "DynamicSpaceError";
+    this.requiredBytes = requiredBytes;
+    this.largestFreeBytes = largestFreeBytes;
+    this.freeBytes = freeBytes;
+  }
+}
+
 export function appendDynamicSlot(slots, imageLength, layout = DYNAMIC_LEGACY_LAYOUT) {
   const state = validateDynamicSlots(slots, layout);
   if (slots.length >= DYNAMIC_MAX_SLOTS) {
@@ -147,12 +167,11 @@ export function appendDynamicSlot(slots, imageLength, layout = DYNAMIC_LEGACY_LA
     .filter((range) => range.size >= size)
     .sort((left, right) => left.size - right.size || left.offset - right.offset)[0];
   if (!gap) {
-    const largest = state.largestFreeRange?.size ?? 0;
-    throw new Error(
-      `App needs 0x${size.toString(16)} bytes including its sidecar, but only ` +
-      `0x${largest.toString(16)} contiguous bytes are available` +
-      (state.remainingBytes > largest ? ` across 0x${state.remainingBytes.toString(16)} free bytes.` : "."),
-    );
+    throw new DynamicSpaceError({
+      requiredBytes: size,
+      largestFreeBytes: state.largestFreeRange?.size ?? 0,
+      freeBytes: state.remainingBytes,
+    });
   }
 
   const slotId = slots.length;

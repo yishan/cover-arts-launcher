@@ -59,8 +59,8 @@ for (const layout of [DYNAMIC_LEGACY_LAYOUT, DYNAMIC_COMPACT_LAYOUT]) {
     const full = appendDynamicSlot([], maximum, layout);
     assert.equal(full.remainingBytes, 0);
     assert.equal(full.slot.offset + full.slot.size, 0x7f0000);
-    assert.throws(() => appendDynamicSlot([], maximum + 1, layout), /contiguous bytes/);
-    assert.throws(() => appendDynamicSlot(full.slots, 1, layout), /contiguous bytes/);
+    assert.throws(() => appendDynamicSlot([], maximum + 1, layout), { name: "DynamicSpaceError" });
+    assert.throws(() => appendDynamicSlot(full.slots, 1, layout), { name: "DynamicSpaceError" });
     const sixteen = planDynamicLibrary(Array(16).fill(1), layout);
     assert.throws(() => appendDynamicSlot(sixteen.slots, 1, layout), /limit of 16/);
   });

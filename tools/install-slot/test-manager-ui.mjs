@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
+import * as dynamicLayout from "./dynamic-layout.js";
 import { withFlashReadBaud } from "./serial-transport.js";
 
 const root = new URL("./", import.meta.url);
@@ -80,6 +81,61 @@ test("selected official titles are adapted to the device font before prefill", (
   assert.match(app, /\$\("#play-title"\)\.value = play\.deviceTitle;\s*\n\s*updateTitleCheck\(\);/);
   assert.match(app, /describeTitleChanges\(play\.deviceTitleChanges\)/);
   assert.match(app, /替换为「空格」|已移除/);
+});
+
+async function runInstallPlayBeforeFlash({ imageLength, prepareError = null }) {
+  const layout = dynamicLayout.DYNAMIC_COMPACT_LAYOUT;
+  const installed = dynamicLayout.planDynamicLibrary([0x100000], layout);
+  const slots = installed.slots.map((slot) => ({ ...slot, state: "ready", title: "小智" }));
+  const fields = new Map([["#target-slot", { value: String(slots.length) }], ["#play-title", { value: "妖灵屋" }], ["#play-source-id", { value: "2181" }]]);
+  const $ = (selector) => {
+    if (!fields.has(selector)) fields.set(selector, { value: "" });
+    return fields.get(selector);
+  };
+  const results = [];
+  const flashWrites = [];
+  const noop = () => {};
+  const state = {
+    busy: false, loader: {}, target: { kind: "dynamic-launcher" },
+    library: { layout, slots }, slots,
+    preparedPlay: { app: new Uint8Array(imageLength), sourceKind: "play-api" },
+  };
+  const installPlay = runInNewContext(
+    `${app.match(/async function installPlay\(\) \{[\s\S]*?\n\}/)[0]}\ninstallPlay;`,
+    {
+      ...dynamicLayout, $, state,
+      hidePlayCompletion: noop, refreshActions: noop, log: noop, discardFailedReadSession: noop,
+      ensurePreparedPlay: async () => { if (prepareError) throw new Error(prepareError); },
+      requireLauncherTitle: (title) => title,
+      selectedCoverPayload: async () => null,
+      formatBytes: (value) => `${value} B`,
+      installPhase: (label, action) => action(),
+      eraseRegion: (...args) => { flashWrites.push(args); },
+      setResult: (selector, message, kind) => { results.push({ selector, message, kind }); },
+    },
+  );
+  await installPlay();
+  return { result: results.at(-1), flashWrites, busy: state.busy };
+}
+
+test("a play larger than the free space fails in Chinese MiB without claiming a partial install", async () => {
+  const { result, flashWrites, busy } = await runInstallPlayBeforeFlash({ imageLength: 0x5ff200 });
+  assert.deepEqual(flashWrites, []);
+  assert.equal(busy, false);
+  assert.deepEqual(result, {
+    selector: "#play-result",
+    kind: "error",
+    message: "未安装玩法：空间不足，该玩法需要 6.06 MiB 连续空间，设备当前最多可用 5.88 MiB。" +
+      "设备未写入任何数据，可删除不再使用的玩法后重试。",
+  });
+});
+
+test("install failures before any flash write do not suggest an interrupted install", async () => {
+  const { result, flashWrites } = await runInstallPlayBeforeFlash({
+    imageLength: 0x1000, prepareError: "官网玩法已更新，请重新读取或选择玩法后再安装。",
+  });
+  assert.deepEqual(flashWrites, []);
+  assert.equal(result.message, "未安装玩法：官网玩法已更新，请重新读取或选择玩法后再安装。设备未写入任何数据。");
 });
 
 test("local play titles default to the filename after switching source or starting another install", async () => {
