@@ -105,7 +105,9 @@ function updateTitleCheck() {
   const result = inspectLauncherTitle($("#play-title").value);
   const target = $("#title-check");
   if (result.empty) {
-    target.textContent = "标题会显示在设备上；请输入内容。";
+    target.textContent = state.sourceKind === "local"
+      ? "标题会显示在设备上。"
+      : "标题会显示在设备上；请输入内容。";
     target.className = "inline-message";
   } else if (result.valid) {
     target.textContent = `设备字体可完整显示 · UTF-8 ${result.bytes}/64 bytes`;
@@ -1149,7 +1151,8 @@ async function prepareAnotherPlay() {
   $("#play-file").value = "";
   $("#play-sha").value = "";
   $("#cover-file").value = "";
-  $("#play-title").value = state.sourceKind === "local" ? "Local Play" : "";
+  $("#play-title").value = "";
+  if (state.sourceKind === "local") updateTitleCheck();
   $("#play-version").value = "";
   $("#play-source-id").value = "";
   $("#play-meta-summary").hidden = true;
@@ -1478,7 +1481,9 @@ function selectSource(source, updateUrl = true) {
   $("#play-meta-summary").hidden = true;
   $("#cover-file").value = "";
   $("#play-source-id").readOnly = source === "play";
-  $("#play-title").value = source === "play" ? "" : "Local Play";
+  const titleInput = $("#play-title");
+  titleInput.value = "";
+  titleInput.placeholder = source === "local" ? "留空则使用固件文件名" : "";
   updateTitleCheck();
   $("#play-version").value = "";
   $("#play-source-id").value = "";
