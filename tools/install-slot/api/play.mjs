@@ -1,4 +1,9 @@
 import { OFFICIAL_PLAY_ORIGIN, officialPlayApiPath } from "../play-source.js";
+import {
+  fetchOfficial,
+  OFFICIAL_PROXY_CORS_ORIGIN,
+  proxyErrorMessage,
+} from "../lib/official-proxy-core.js";
 
 export default async function handler(request, response) {
   if (request.method !== "GET") {
@@ -9,23 +14,16 @@ export default async function handler(request, response) {
   try {
     const value = Array.isArray(request.query.url) ? request.query.url[0] : request.query.url;
     const target = new URL(officialPlayApiPath(value ?? ""), OFFICIAL_PLAY_ORIGIN);
-    const upstream = await fetch(target, {
-      redirect: "follow",
-      headers: { accept: "application/json" },
-    });
-    const finalUrl = new URL(upstream.url);
-    if (finalUrl.origin !== OFFICIAL_PLAY_ORIGIN) {
-      throw new Error("Official play API redirected outside the allowed origin.");
-    }
+    const upstream = await fetchOfficial(target, { json: true });
 
     response.setHeader("cache-control", "no-store");
-    response.setHeader("access-control-allow-origin", "*");
+    response.setHeader("access-control-allow-origin", OFFICIAL_PROXY_CORS_ORIGIN);
     response.status(upstream.status);
     response.setHeader("content-type", "application/json; charset=utf-8");
     return response.send(Buffer.from(await upstream.arrayBuffer()));
   } catch (error) {
     response.setHeader("cache-control", "no-store");
-    response.setHeader("access-control-allow-origin", "*");
-    return response.status(400).json({ error: error instanceof Error ? error.message : String(error) });
+    response.setHeader("access-control-allow-origin", OFFICIAL_PROXY_CORS_ORIGIN);
+    return response.status(400).json({ error: proxyErrorMessage(error) });
   }
 }
