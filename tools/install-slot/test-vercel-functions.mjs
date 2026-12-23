@@ -15,13 +15,18 @@ function responseRecorder() {
   };
 }
 
-test("Vercel resource proxy accepts only official API assets", () => {
+test("Vercel resource proxy accepts official API assets from primary and cover CDN origins", () => {
   assert.equal(
     officialResourceUrl("https://ai-passport.folotoy.cn/api/media/cover.webp").href,
     "https://ai-passport.folotoy.cn/api/media/cover.webp",
   );
+  assert.equal(
+    officialResourceUrl("https://cdn-passport.folotoy.cn/api/media/plays/demo.webp").href,
+    "https://cdn-passport.folotoy.cn/api/media/plays/demo.webp",
+  );
   assert.throws(() => officialResourceUrl("https://example.com/api/firmware.bin"), /Only official/);
   assert.throws(() => officialResourceUrl("https://ai-passport.folotoy.cn/plays/281/"), /Only official/);
+  assert.throws(() => officialResourceUrl("https://cdn-passport.folotoy.cn/other/file.bin"), /Only official/);
 });
 
 test("Vercel Play function maps an official detail URL to the public API", async () => {
@@ -138,4 +143,73 @@ test("Vercel functions reject non-GET methods", async () => {
   const catalogResponse = responseRecorder();
   await catalogHandler({ method: "POST", url: "/api/catalog", headers: { host: "preview.vercel.app" } }, catalogResponse);
   assert.equal(catalogResponse.statusCode, 405);
+});
+
+test("Vercel resource proxy accepts firmware redirects to the official CDN", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    url: "https://s.folotoy.cn/firmwares/sha256/abc123def456.bin",
+    headers: new Headers({ "content-type": "application/octet-stream" }),
+    arrayBuffer: async () => new Uint8Array([0xe9, 0x01, 0x02]).buffer,
+  });
+  try {
+    const response = responseRecorder();
+    await resourceHandler({
+      method: "GET",
+      url: "/api/resource?url=https%3A%2F%2Fai-passport.folotoy.cn%2Fapi%2Fdownload%2Fcommunity%2Fdemo",
+      headers: { host: "preview.vercel.app" },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual([...response.body], [0xe9, 0x01, 0x02]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Vercel resource proxy accepts cover images from the official cover CDN", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (target) => ({
+    ok: true,
+    status: 200,
+    url: String(target),
+    headers: new Headers({ "content-type": "image/webp" }),
+    arrayBuffer: async () => new Uint8Array([0x52, 0x49, 0x46, 0x46]).buffer,
+  });
+  try {
+    const response = responseRecorder();
+    await resourceHandler({
+      method: "GET",
+      url: "/api/resource?url=https%3A%2F%2Fcdn-passport.folotoy.cn%2Fapi%2Fmedia%2Fplays%2Fdemo.webp",
+      headers: { host: "preview.vercel.app" },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers.get("content-type"), "image/webp");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Vercel resource proxy rejects firmware CDN redirects for non-download requests", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    url: "https://s.folotoy.cn/firmwares/sha256/malicious.bin",
+    headers: new Headers(),
+    arrayBuffer: async () => new Uint8Array().buffer,
+  });
+  try {
+    const response = responseRecorder();
+    await resourceHandler({
+      method: "GET",
+      url: "/api/resource?url=https%3A%2F%2Fai-passport.folotoy.cn%2Fapi%2Fplays",
+      headers: { host: "preview.vercel.app" },
+    }, response);
+    assert.equal(response.statusCode, 400);
+    assert.match(response.body.toString(), /redirected outside/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

@@ -4,6 +4,9 @@ import { compactOfficialCatalog } from "../play-catalog.js";
 export const OFFICIAL_PROXY_CACHE_CONTROL = "no-store";
 export const OFFICIAL_PROXY_CORS_ORIGIN = "*";
 
+export const OFFICIAL_FIRMWARE_CDN_ORIGIN = "https://s.folotoy.cn";
+export const OFFICIAL_COVER_CDN_ORIGIN = "https://cdn-passport.folotoy.cn";
+
 export function officialResourceSha(value = "") {
   if (!value) return "";
   if (!/^[0-9a-f]{64}$/i.test(value)) throw new Error("Invalid firmware SHA-256.");
@@ -19,7 +22,7 @@ function cachePolicy(target, contentType, { fresh, expectedSha, json }) {
       ? "public, max-age=86400, s-maxage=604800"
       : "public, max-age=60, s-maxage=3600";
   }
-  if (expectedSha && (target.pathname.startsWith("/api/download/") || target.pathname.endsWith(".bin"))) {
+  if (expectedSha && (target.pathname.startsWith("/api/download/") || target.pathname.startsWith("/firmwares/") || target.pathname.endsWith(".bin"))) {
     return "public, max-age=3600, s-maxage=86400";
   }
   return "no-store";
@@ -51,10 +54,26 @@ export async function prepareOfficialResponse(target, options = {}) {
 
 export function officialResourceUrl(value) {
   const target = new URL(value, OFFICIAL_PLAY_ORIGIN);
-  if (target.origin !== OFFICIAL_PLAY_ORIGIN || !target.pathname.startsWith("/api/")) {
-    throw new Error("Only official /api/ firmware and image resources are proxied.");
+  if (target.origin === OFFICIAL_PLAY_ORIGIN && target.pathname.startsWith("/api/")) {
+    return target;
   }
-  return target;
+  if (target.origin === OFFICIAL_COVER_CDN_ORIGIN && target.pathname.startsWith("/api/media/")) {
+    return target;
+  }
+  throw new Error("Only official /api/ firmware and image resources are proxied.");
+}
+
+function isAllowedRedirectOrigin(finalUrl, initialTarget) {
+  if (finalUrl.origin === OFFICIAL_PLAY_ORIGIN) {
+    return true;
+  }
+  if (finalUrl.origin === OFFICIAL_COVER_CDN_ORIGIN && finalUrl.pathname.startsWith("/api/media/")) {
+    return true;
+  }
+  if (finalUrl.origin === OFFICIAL_FIRMWARE_CDN_ORIGIN && finalUrl.pathname.startsWith("/firmwares/")) {
+    return initialTarget.pathname.startsWith("/api/download/");
+  }
+  return false;
 }
 
 export async function fetchOfficial(target, { json = false, fetchImpl = fetch } = {}) {
@@ -67,7 +86,7 @@ export async function fetchOfficial(target, { json = false, fetchImpl = fetch } 
     throw new Error("Official service response did not expose its final URL.");
   }
   const finalUrl = new URL(upstream.url);
-  if (finalUrl.origin !== OFFICIAL_PLAY_ORIGIN) {
+  if (!isAllowedRedirectOrigin(finalUrl, target)) {
     throw new Error("Official resource redirected outside the allowed origin.");
   }
   return upstream;

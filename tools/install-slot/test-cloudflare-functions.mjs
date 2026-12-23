@@ -135,6 +135,72 @@ test("Cloudflare proxy rejects an upstream redirect outside the official origin"
   }
 });
 
+test("Cloudflare resource function accepts firmware redirects to the official CDN", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => upstreamResponse(new Uint8Array([0xe9, 0x01, 0x02]), {
+    url: "https://s.folotoy.cn/firmwares/sha256/abc123def456.bin",
+    contentType: "application/octet-stream",
+  });
+  try {
+    const response = await resourceHandler({
+      request: new Request(
+        "https://cover-arts-launcher.pages.dev/api/resource?url=https%3A%2F%2Fai-passport.folotoy.cn%2Fapi%2Fdownload%2Fcommunity%2Fdemo",
+      ),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(new Uint8Array(await response.arrayBuffer()), new Uint8Array([0xe9, 0x01, 0x02]));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Cloudflare resource function accepts cover images from the official cover CDN", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (target) => upstreamResponse(new Uint8Array([0x52, 0x49, 0x46, 0x46]), {
+    url: String(target),
+    contentType: "image/webp",
+  });
+  try {
+    const response = await resourceHandler({
+      request: new Request(
+        "https://cover-arts-launcher.pages.dev/api/resource?url=https%3A%2F%2Fcdn-passport.folotoy.cn%2Fapi%2Fmedia%2Fplays%2Fdemo.webp",
+      ),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "image/webp");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Cloudflare resource function rejects cover CDN paths outside /api/media/", async () => {
+  const response = await resourceHandler({
+    request: new Request(
+      "https://cover-arts-launcher.pages.dev/api/resource?url=https%3A%2F%2Fcdn-passport.folotoy.cn%2Fother%2Fmalicious.bin",
+    ),
+  });
+  assert.equal(response.status, 400);
+  assert.match(await response.text(), /Only official/);
+});
+
+test("Cloudflare resource function rejects firmware CDN redirects for non-download requests", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => upstreamResponse("redirected", {
+    url: "https://s.folotoy.cn/firmwares/sha256/malicious.bin",
+  });
+  try {
+    const response = await resourceHandler({
+      request: new Request(
+        "https://cover-arts-launcher.pages.dev/api/resource?url=https%3A%2F%2Fai-passport.folotoy.cn%2Fapi%2Fplays",
+      ),
+    });
+    assert.equal(response.status, 400);
+    assert.match(await response.text(), /redirected outside/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Cloudflare functions preserve upstream failure status", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (target) => upstreamResponse("missing", {
